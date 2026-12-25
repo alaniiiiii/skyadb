@@ -19,17 +19,42 @@ object MirrorCoordinateMapper {
         videoHeight: Int,
     ): RemotePoint? {
         val viewport = viewport(surfaceWidth, surfaceHeight, videoWidth, videoHeight) ?: return null
-        // 黑边（视口之外）的触摸坐标 clamp 到画面内最近的有效边缘，避免点空。
+        if (x < viewport.left || y < viewport.top) return null
+        if (x > viewport.left + viewport.width || y > viewport.top + viewport.height) return null
+        return mapWithinViewport(x, y, viewport, videoWidth, videoHeight)
+    }
+
+    /**
+     * 触控专用：黑边（视口之外）的坐标 clamp 到画面内最近的有效边缘，避免点空。
+     * 与 map 的区别仅在于越界策略，视口内映射结果完全一致。
+     */
+    fun mapClamped(
+        x: Float,
+        y: Float,
+        surfaceWidth: Int,
+        surfaceHeight: Int,
+        videoWidth: Int,
+        videoHeight: Int,
+    ): RemotePoint? {
+        val viewport = viewport(surfaceWidth, surfaceHeight, videoWidth, videoHeight) ?: return null
         val clampedX = x.coerceIn(viewport.left, viewport.left + viewport.width)
         val clampedY = y.coerceIn(viewport.top, viewport.top + viewport.height)
+        return mapWithinViewport(clampedX, clampedY, viewport, videoWidth, videoHeight)
+    }
 
-        val remoteX = ((clampedX - viewport.left) / viewport.width * videoWidth)
+    private fun mapWithinViewport(
+        x: Float,
+        y: Float,
+        viewport: Viewport,
+        videoWidth: Int,
+        videoHeight: Int,
+    ): RemotePoint {
+        val remoteX = ((x - viewport.left) / viewport.width * videoWidth)
             .roundToInt()
             .coerceIn(0, videoWidth - 1)
-        val remoteY = ((clampedY - viewport.top) / viewport.height * videoHeight)
+        val remoteY = ((y - viewport.top) / viewport.height * videoHeight)
             .roundToInt()
             .coerceIn(0, videoHeight - 1)
-
         return RemotePoint(
             x = remoteX,
             y = remoteY,

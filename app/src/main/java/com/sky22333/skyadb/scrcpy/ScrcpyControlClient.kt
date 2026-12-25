@@ -29,7 +29,7 @@ class ScrcpyControlClient(
         val width = videoWidth
         val height = videoHeight
         val action = ScrcpyProtocol.motionAction(event.actionMasked) ?: return
-        val point = MirrorCoordinateMapper.map(
+        val point = MirrorCoordinateMapper.mapClamped(
             x = event.x,
             y = event.y,
             surfaceWidth = event.surfaceWidth,
