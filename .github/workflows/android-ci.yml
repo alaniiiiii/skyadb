@@ -121,6 +121,29 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: 发布调试 APK 到固定预发布版
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+          TAG="dev-build"
+          RELEASE_TITLE="skyadb dev build"
+          RELEASE_NOTES="$(mktemp)"
+          {
+            echo "自动构建的调试签名版，用于真机验证。"
+            echo
+            echo "提交：${GITHUB_SHA:0:7}"
+            echo "时间：$(date -u '+%Y-%m-%d %H:%M UTC')"
+          } > "${RELEASE_NOTES}"
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release edit "${TAG}" --title "${RELEASE_TITLE}" --notes-file "${RELEASE_NOTES}" --prerelease
+          else
+            gh release create "${TAG}" --title "${RELEASE_TITLE}" --notes-file "${RELEASE_NOTES}" --prerelease
+          fi
+          gh release upload "${TAG}" "${APK_PATH}" --clobber
+
       - name: 发布正式版 APK 到 GitHub Releases
         if: github.event_name == 'workflow_dispatch' && steps.signing.outputs.signed == 'true'
         env:
