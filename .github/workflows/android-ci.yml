@@ -110,6 +110,17 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      - name: 构建调试签名 APK（供真机安装验证）
+        run: ./gradlew --no-daemon assembleDebug
+
+      - name: 上传调试签名 APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: skyadb-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
       - name: 发布正式版 APK 到 GitHub Releases
         if: github.event_name == 'workflow_dispatch' && steps.signing.outputs.signed == 'true'
         env:
