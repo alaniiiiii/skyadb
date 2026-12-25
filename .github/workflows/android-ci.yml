@@ -122,7 +122,7 @@ jobs:
           retention-days: 14
 
       - name: 发布调试 APK 到固定预发布版
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.event_name != 'pull_request' && steps.signing.outputs.signed != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
