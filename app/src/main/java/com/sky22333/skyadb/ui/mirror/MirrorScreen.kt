@@ -69,8 +69,11 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sky22333.skyadb.R
+import com.sky22333.skyadb.diagnostics.DiagnosticLogger
+import com.sky22333.skyadb.diagnostics.DiagnosticModule
 import com.sky22333.skyadb.model.OperationStatus
 import com.sky22333.skyadb.scrcpy.MirrorNavigationMode
+import kotlin.math.roundToInt
 
 @Composable
 fun MirrorScreen(
@@ -153,6 +156,14 @@ fun MirrorScreen(
                                 }
                             setOnTouchListener { view, event ->
                                 if (event.actionMasked == MotionEvent.ACTION_UP) view.performClick()
+                                if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                                    DiagnosticLogger.record(
+                                        module = DiagnosticModule.Mirror,
+                                        operation = "触控诊断/到达View",
+                                        message = "DOWN x=${event.x.roundToInt()} y=${event.y.roundToInt()} view=${view.width}x${view.height} hasSurface=${surface != null}",
+                                        suggestion = "临时诊断埋点",
+                                    )
+                                }
                                 if (surface != null) {
                                     viewModel.sendTouch(event, view.width, view.height)
                                 }

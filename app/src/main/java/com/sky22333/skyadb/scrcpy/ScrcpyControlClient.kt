@@ -1,7 +1,11 @@
 package com.sky22333.skyadb.scrcpy
 
 import android.view.KeyEvent
+import android.view.MotionEvent
 import com.flyfishxu.kadb.stream.AdbStream
+import com.sky22333.skyadb.diagnostics.DiagnosticLogger
+import com.sky22333.skyadb.diagnostics.DiagnosticModule
+import kotlin.math.roundToInt
 
 class ScrcpyControlClient(
     private val stream: AdbStream,
@@ -32,7 +36,16 @@ class ScrcpyControlClient(
             surfaceHeight = event.surfaceHeight,
             videoWidth = width,
             videoHeight = height,
-        ) ?: return
+        )
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            DiagnosticLogger.record(
+                module = DiagnosticModule.Mirror,
+                operation = "触控诊断/坐标映射",
+                message = "DOWN in=(${event.x.roundToInt()},${event.y.roundToInt()}) surface=${event.surfaceWidth}x${event.surfaceHeight} video=${width}x${height} out=${point?.let { "(${it.x},${it.y})" } ?: "REJECTED"}",
+                suggestion = "临时诊断埋点",
+            )
+        }
+        if (point == null) return
 
         val pointerId = event.pointerId.toLong()
         send(
