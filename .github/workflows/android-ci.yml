@@ -1,6 +1,10 @@
 name: Android 正式版发布
 
 on:
+  push:
+    branches:
+      - main
+  pull_request:
   workflow_dispatch:
     inputs:
       tag:
@@ -48,6 +52,7 @@ jobs:
           gradle-version: wrapper
 
       - name: 解码发布签名密钥
+        if: github.event_name == 'workflow_dispatch'
         env:
           SIGNING_KEY_BASE64: ${{ secrets.SIGNING_KEY_BASE64 }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
@@ -71,28 +76,39 @@ jobs:
       - name: 构建 Release APK
         env:
           VERSION_NAME: ${{ inputs.tag }}
-          SIGNING_STORE_FILE: ${{ runner.temp }}/signing/release.p12
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          SIGNING_STORE_FILE: ${{ github.event_name == 'workflow_dispatch' && format('{0}/signing/release.p12', runner.temp) || '' }}
+          KEY_ALIAS: ${{ github.event_name == 'workflow_dispatch' && secrets.KEY_ALIAS || '' }}
+          KEY_STORE_PASSWORD: ${{ github.event_name == 'workflow_dispatch' && secrets.KEY_STORE_PASSWORD || '' }}
+          KEY_PASSWORD: ${{ github.event_name == 'workflow_dispatch' && secrets.KEY_PASSWORD || '' }}
         run: |
           set -euo pipefail
           RELEASE_TAG="$(echo "${VERSION_NAME}" | xargs)"
-          if [[ ! "${RELEASE_TAG}" =~ ^v ]]; then
-            echo "正式版本标签必须以 v 开头，例如 v1.0.0。" >&2
-            exit 1
+          if [[ -n "${RELEASE_TAG}" ]]; then
+            if [[ ! "${RELEASE_TAG}" =~ ^v ]]; then
+              echo "正式版本标签必须以 v 开头，例如 v1.0.0。" >&2
+              exit 1
+            fi
+            VERSION_NAME="${RELEASE_TAG#v}"
+            if [[ ! "${VERSION_NAME}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "版本标签必须是 v主版本.次版本.修订版本，例如 v1.0.0。" >&2
+              exit 1
+            fi
+            IFS='.' read -r MAJOR MINOR PATCH <<< "${VERSION_NAME}"
+            VERSION_CODE=$(((MAJOR * 10000 + MINOR * 100 + PATCH) * 10 + 9))
+            export VERSION_NAME VERSION_CODE
           fi
-          VERSION_NAME="${RELEASE_TAG#v}"
-          if [[ ! "${VERSION_NAME}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "版本标签必须是 v主版本.次版本.修订版本，例如 v1.0.0。" >&2
-            exit 1
-          fi
-          IFS='.' read -r MAJOR MINOR PATCH <<< "${VERSION_NAME}"
-          VERSION_CODE=$(((MAJOR * 10000 + MINOR * 100 + PATCH) * 10 + 9))
-          export VERSION_NAME VERSION_CODE
           ./gradlew --no-daemon assembleRelease
 
+      - name: 上传编译校验 APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: skyadb-release-unsigned
+          path: app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
       - name: 发布正式版 APK 到 GitHub Releases
+        if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG_INPUT: ${{ inputs.tag }}
