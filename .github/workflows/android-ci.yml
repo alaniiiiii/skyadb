@@ -101,6 +101,8 @@ jobs:
             export VERSION_NAME VERSION_CODE
           fi
           ./gradlew --no-daemon assembleRelease
+          RELEASE_APK="$(find app/build/outputs/apk/release -name '*.apk' | head -n 1)"
+          mv "${RELEASE_APK}" "app/build/outputs/apk/release/skyadb-v${VERSION_NAME:-1.0.0}.apk"
 
       - name: 上传编译校验 APK
         uses: actions/upload-artifact@v7
@@ -111,7 +113,9 @@ jobs:
           retention-days: 14
 
       - name: 构建调试签名 APK（供真机安装验证）
-        run: ./gradlew --no-daemon assembleDebug
+        run: |
+          ./gradlew --no-daemon assembleDebug
+          mv app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/skyadb-dev.apk
 
       - name: 上传调试签名 APK
         uses: actions/upload-artifact@v7
@@ -127,7 +131,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+          APK_PATH="app/build/outputs/apk/debug/skyadb-dev.apk"
           TAG="dev-build"
           RELEASE_TITLE="skyadb dev build"
           RELEASE_NOTES="$(mktemp)"
@@ -143,6 +147,7 @@ jobs:
             gh release create "${TAG}" --title "${RELEASE_TITLE}" --notes-file "${RELEASE_NOTES}" --prerelease
           fi
           gh release upload "${TAG}" "${APK_PATH}" --clobber
+          gh release delete-asset "${TAG}" "app-debug.apk" --yes >/dev/null 2>&1 || true
 
       - name: 发布正式版 APK 到 GitHub Releases
         if: github.event_name == 'workflow_dispatch' && steps.signing.outputs.signed == 'true'
@@ -156,7 +161,7 @@ jobs:
             echo "版本标签不能为空。" >&2
             exit 1
           fi
-          APK_PATH="$(find app/build/outputs/apk/release -name '*.apk' | head -n 1)"
+          APK_PATH="$(find app/build/outputs/apk/release -name 'skyadb-*.apk' | head -n 1)"
           RELEASE_TITLE="skyadb ${RELEASE_TAG}"
           CURRENT_TAG="${RELEASE_TAG}"
           PREVIOUS_TAG="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | grep -v "^${CURRENT_TAG}$" | head -n 1 || true)"
