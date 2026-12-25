@@ -19,13 +19,14 @@ object MirrorCoordinateMapper {
         videoHeight: Int,
     ): RemotePoint? {
         val viewport = viewport(surfaceWidth, surfaceHeight, videoWidth, videoHeight) ?: return null
-        if (x < viewport.left || y < viewport.top) return null
-        if (x > viewport.left + viewport.width || y > viewport.top + viewport.height) return null
+        // 黑边（视口之外）的触摸坐标 clamp 到画面内最近的有效边缘，避免点空。
+        val clampedX = x.coerceIn(viewport.left, viewport.left + viewport.width)
+        val clampedY = y.coerceIn(viewport.top, viewport.top + viewport.height)
 
-        val remoteX = ((x - viewport.left) / viewport.width * videoWidth)
+        val remoteX = ((clampedX - viewport.left) / viewport.width * videoWidth)
             .roundToInt()
             .coerceIn(0, videoWidth - 1)
-        val remoteY = ((y - viewport.top) / viewport.height * videoHeight)
+        val remoteY = ((clampedY - viewport.top) / viewport.height * videoHeight)
             .roundToInt()
             .coerceIn(0, videoHeight - 1)
 

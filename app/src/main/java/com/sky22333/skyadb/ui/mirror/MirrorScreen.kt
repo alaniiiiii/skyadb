@@ -13,6 +13,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.Surface
 import android.view.TextureView
+import android.view.View
 import android.graphics.SurfaceTexture
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.animation.AnimatedVisibility
@@ -154,22 +155,45 @@ fun MirrorScreen(
 
                                     override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
                                 }
-                            setOnTouchListener { view, event ->
-                                if (event.actionMasked == MotionEvent.ACTION_UP) view.performClick()
-                                if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-                                    DiagnosticLogger.record(
-                                        module = DiagnosticModule.Mirror,
-                                        operation = "触控诊断/到达View",
-                                        message = "DOWN x=${event.x.roundToInt()} y=${event.y.roundToInt()} view=${view.width}x${view.height} hasSurface=${surface != null}",
-                                        suggestion = "临时诊断埋点",
-                                    )
-                                }
-                                if (surface != null) {
-                                    viewModel.sendTouch(event, view.width, view.height)
-                                }
-                                true
-                            }
                         }
+                },
+            )
+
+            // 全屏透明触控层：覆盖画面与黑边，把黑边坐标平移到画面坐标系，
+            // 由 MirrorCoordinateMapper clamp 到有效边缘，消除黑边点空与边缘手势误触。
+            AndroidView(
+                modifier = Modifier.matchParentSize(),
+                factory = { context -> View(context) },
+                update = { touchLayer ->
+                    touchLayer.setOnTouchListener { view, event ->
+                        if (event.actionMasked == MotionEvent.ACTION_UP) view.performClick()
+                        val rect =
+                            surfaceRectInPx(
+                                containerWidth = view.width.toFloat(),
+                                containerHeight = view.height.toFloat(),
+                                videoWidth = uiState.videoWidth,
+                                videoHeight = uiState.videoHeight,
+                                scalePercent = uiState.scale.percent,
+                            )
+                        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                            DiagnosticLogger.record(
+                                module = DiagnosticModule.Mirror,
+                                operation = "触控诊断/全屏层",
+                                message = "DOWN raw=(${event.x.roundToInt()},${event.y.roundToInt()}) surface=(${rect.width.roundToInt()}x${rect.height.roundToInt()}) offset=(${rect.left.roundToInt()},${rect.top.roundToInt()}) local=(${(event.x - rect.left).roundToInt()},${(event.y - rect.top).roundToInt()})",
+                                suggestion = "临时诊断埋点",
+                            )
+                        }
+                        if (surface != null) {
+                            viewModel.sendTouch(
+                                event = event,
+                                width = rect.width.roundToInt(),
+                                height = rect.height.roundToInt(),
+                                offsetX = -rect.left,
+                                offsetY = -rect.top,
+                            )
+                        }
+                        true
+                    }
                 },
             )
         }
@@ -248,6 +272,46 @@ private fun Modifier.mirrorSurface(
     }
     val factor = scalePercent.coerceIn(50, 100) / 100f
     return width((fitWidth * factor).dp).height((fitHeight * factor).dp)
+}
+
+private data class SurfaceRectInPx(
+    val left: Float,
+    val top: Float,
+    val width: Float,
+    val height: Float,
+)
+
+/** 与 mirrorSurface 完全一致的布局比例换算，输出画面在触控层中的像素矩形。 */
+private fun surfaceRectInPx(
+    containerWidth: Float,
+    containerHeight: Float,
+    videoWidth: Int,
+    videoHeight: Int,
+    scalePercent: Int,
+): SurfaceRectInPx {
+    if (containerWidth <= 0f || containerHeight <= 0f || videoWidth <= 0 || videoHeight <= 0) {
+        return SurfaceRectInPx(0f, 0f, containerWidth, containerHeight)
+    }
+    val videoRatio = videoWidth.toFloat() / videoHeight.toFloat()
+    val containerRatio = containerWidth / containerHeight
+    val fitWidth: Float
+    val fitHeight: Float
+    if (containerRatio > videoRatio) {
+        fitHeight = containerHeight
+        fitWidth = containerHeight * videoRatio
+    } else {
+        fitWidth = containerWidth
+        fitHeight = containerWidth / videoRatio
+    }
+    val factor = scalePercent.coerceIn(50, 100) / 100f
+    val width = fitWidth * factor
+    val height = fitHeight * factor
+    return SurfaceRectInPx(
+        left = (containerWidth - width) / 2f,
+        top = (containerHeight - height) / 2f,
+        width = width,
+        height = height,
+    )
 }
 
 @Composable
