@@ -52,6 +52,7 @@ jobs:
           gradle-version: wrapper
 
       - name: 解码发布签名密钥
+        id: signing
         if: github.event_name == 'workflow_dispatch'
         env:
           SIGNING_KEY_BASE64: ${{ secrets.SIGNING_KEY_BASE64 }}
@@ -61,11 +62,13 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "${SIGNING_KEY_BASE64}" || -z "${KEY_ALIAS}" || -z "${KEY_STORE_PASSWORD}" || -z "${KEY_PASSWORD}" ]]; then
-            echo "缺少发布签名密钥，请配置 SIGNING_KEY_BASE64、KEY_ALIAS、KEY_STORE_PASSWORD、KEY_PASSWORD。" >&2
-            exit 1
+            echo "未配置发布签名密钥，仅做编译校验并上传未签名 APK。" >&2
+            echo "signed=false" >> "${GITHUB_OUTPUT}"
+            exit 0
           fi
           mkdir -p "${RUNNER_TEMP}/signing"
           echo "${SIGNING_KEY_BASE64}" | base64 --decode > "${RUNNER_TEMP}/signing/release.p12"
+          echo "signed=true" >> "${GITHUB_OUTPUT}"
 
       - name: 运行单元测试
         run: ./gradlew --no-daemon testDebugUnitTest
@@ -76,10 +79,10 @@ jobs:
       - name: 构建 Release APK
         env:
           VERSION_NAME: ${{ inputs.tag }}
-          SIGNING_STORE_FILE: ${{ github.event_name == 'workflow_dispatch' && format('{0}/signing/release.p12', runner.temp) || '' }}
-          KEY_ALIAS: ${{ github.event_name == 'workflow_dispatch' && secrets.KEY_ALIAS || '' }}
-          KEY_STORE_PASSWORD: ${{ github.event_name == 'workflow_dispatch' && secrets.KEY_STORE_PASSWORD || '' }}
-          KEY_PASSWORD: ${{ github.event_name == 'workflow_dispatch' && secrets.KEY_PASSWORD || '' }}
+          SIGNING_STORE_FILE: ${{ steps.signing.outputs.signed == 'true' && format('{0}/signing/release.p12', runner.temp) || '' }}
+          KEY_ALIAS: ${{ steps.signing.outputs.signed == 'true' && secrets.KEY_ALIAS || '' }}
+          KEY_STORE_PASSWORD: ${{ steps.signing.outputs.signed == 'true' && secrets.KEY_STORE_PASSWORD || '' }}
+          KEY_PASSWORD: ${{ steps.signing.outputs.signed == 'true' && secrets.KEY_PASSWORD || '' }}
         run: |
           set -euo pipefail
           RELEASE_TAG="$(echo "${VERSION_NAME}" | xargs)"
@@ -108,7 +111,7 @@ jobs:
           retention-days: 14
 
       - name: 发布正式版 APK 到 GitHub Releases
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' && steps.signing.outputs.signed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG_INPUT: ${{ inputs.tag }}
