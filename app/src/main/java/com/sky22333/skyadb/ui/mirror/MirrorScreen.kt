@@ -70,8 +70,6 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sky22333.skyadb.R
-import com.sky22333.skyadb.diagnostics.DiagnosticLogger
-import com.sky22333.skyadb.diagnostics.DiagnosticModule
 import com.sky22333.skyadb.model.OperationStatus
 import com.sky22333.skyadb.scrcpy.MirrorNavigationMode
 import kotlin.math.roundToInt
@@ -175,14 +173,6 @@ fun MirrorScreen(
                                 videoHeight = uiState.videoHeight,
                                 scalePercent = uiState.scale.percent,
                             )
-                        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
-                            DiagnosticLogger.record(
-                                module = DiagnosticModule.Mirror,
-                                operation = "触控诊断/全屏层",
-                                message = "DOWN raw=(${event.x.roundToInt()},${event.y.roundToInt()}) surface=(${rect.width.roundToInt()}x${rect.height.roundToInt()}) offset=(${rect.left.roundToInt()},${rect.top.roundToInt()}) local=(${(event.x - rect.left).roundToInt()},${(event.y - rect.top).roundToInt()})",
-                                suggestion = "临时诊断埋点",
-                            )
-                        }
                         if (surface != null) {
                             viewModel.sendTouch(
                                 event = event,
